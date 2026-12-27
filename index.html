@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Vektor Admin</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#141018;color:#f2eef8;font:16px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0}h1 span{color:#a855f7}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:16px}
+nav{display:flex;gap:6px;margin-bottom:16px}
+button{background:#a855f7;color:#fff;border:0;border-radius:10px;padding:10px 14px;font:inherit;cursor:pointer}
+button.ghost{background:#251d30}
+nav button{flex:1;background:#251d30;padding:10px 4px}
+nav button.on{background:#a855f7}
+input,textarea,select{width:100%;background:#1d1725;color:inherit;border:1px solid #382c47;border-radius:10px;padding:11px;font:inherit;margin-bottom:8px}
+.card{background:#1d1725;border-radius:14px;padding:14px;margin-top:10px;overflow-wrap:anywhere}
+.card small{color:#a99fb8;display:block;margin-bottom:8px}
+#msg{min-height:22px;color:#c9a2ff;margin:8px 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><h1><span>V</span>ektor Admin</h1><button id="out" class="ghost" hidden>Chiqish</button></header>
+<div id="msg">Yuklanmoqda…</div>
+<button id="in" hidden>Google orqali kirish</button>
+<div id="app" hidden>
+<nav>
+<button data-tab="premium" class="on">Premium</button>
+<button data-tab="news">Yangiliklar</button>
+<button data-tab="reports">Shikoyatlar</button>
+</nav>
+<section id="premium">
+<form id="pf">
+<input id="pid" inputmode="numeric" placeholder="Telegram akkaunt ID (faqat raqam)" required>
+<select id="pdays"><option value="7">7 kun</option><option value="30" selected>30 kun</option><option value="90">90 kun</option><option value="365">1 yil</option></select>
+<input id="pnote" placeholder="Izoh (ixtiyoriy)">
+<button>Premium berish</button>
+</form>
+<div id="plist"></div>
+</section>
+<section id="news" hidden>
+<form id="nf">
+<select id="ntype"><option value="news">Ilova yangiligi</option><option value="holiday">Bayram tabrigi</option></select>
+<input id="ntitle" placeholder="Sarlavha" maxlength="100" required>
+<textarea id="nbody" rows="4" placeholder="Matn" maxlength="1000" required></textarea>
+<button>Yuborish</button>
+</form>
+<div id="nlist"></div>
+</section>
+<section id="reports" hidden><div id="rlist"></div></section>
+</div>
+</main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js";
+import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js";
+import {getFirestore,collection,doc,getDoc,setDoc,addDoc,deleteDoc,query,orderBy,limit,onSnapshot,serverTimestamp,Timestamp} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js";
+
+const app=initializeApp({
+  apiKey:"AIzaSyC9G2kKO1K7f6c89MjoKqfy32eSozRprBo",
+  authDomain:"vektor-aee6f.firebaseapp.com",
+  projectId:"vektor-aee6f",
+  storageBucket:"vektor-aee6f.firebasestorage.app",
+  messagingSenderId:"162344846425",
+  appId:"1:162344846425:web:ec22f028c73ba60ee51d48"
+});
+const auth=getAuth(app),db=getFirestore(app);
+const $=id=>document.getElementById(id);
+const say=t=>$("msg").textContent=t;
+const fail=e=>say("Xato: "+(e.code||e.message));
+const date=t=>t?t.toDate().toLocaleDateString("ru-RU"):"…";
+let stops=[];
+
+function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
+function card(title,sub,buttons){
+  const c=document.createElement("div");c.className="card";
+  c.append(el("b",title),el("small",sub));
+  for(const [label,fn,ghost] of buttons){
+    const b=el("button",label);if(ghost)b.className="ghost";b.style.marginRight="8px";
+    b.onclick=()=>fn().catch(fail);c.append(b);
+  }
+  return c;
+}
+function watch(name,field,box,empty,draw){
+  stops.push(onSnapshot(query(collection(db,name),orderBy(field,"desc"),limit(100)),s=>{
+    $(box).replaceChildren(...(s.empty?[el("p",empty)]:s.docs.map(draw)));
+  },e=>e.code==="permission-denied"?say("Bu akkauntga ruxsat yo'q (yoki qoidalar hali qo'yilmagan)."):fail(e)));
+}
+
+$("in").onclick=()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(fail);
+$("out").onclick=()=>signOut(auth);
+
+onAuthStateChanged(auth,user=>{
+  stops.forEach(f=>f());stops=[];
+  ["plist","nlist","rlist"].forEach(i=>$(i).replaceChildren());
+  $("in").hidden=!!user;$("out").hidden=$("app").hidden=!user;
+  say(user?user.email:"Kirish uchun tugmani bosing.");
+  if(!user)return;
+  watch("premium","updatedAt","plist","Hali Premium berilmagan.",d=>{
+    const x=d.data(),active=x.until.toMillis()>Date.now();
+    return card("ID "+d.id,(active?"Faol, ":"Tugagan, ")+date(x.until)+" gacha"+(x.note?" · "+x.note:""),
+      [["Bekor qilish",async()=>{if(confirm("Premium bekor qilinsinmi? ID "+d.id))await deleteDoc(d.ref)},true]]);
+  });
+  watch("news","createdAt","nlist","Hali xabar yuborilmagan.",d=>{
+    const x=d.data();
+    return card((x.type==="holiday"?"🎉 ":"📢 ")+x.title,date(x.createdAt)+" · "+x.body,
+      [["O'chirish",async()=>{if(confirm("O'chirilsinmi?"))await deleteDoc(d.ref)},true]]);
+  });
+  watch("reports","createdAt","rlist","Shikoyat yo'q.",d=>{
+    const x=d.data(),key=x.channelId+"_"+x.messageId;
+    return card("Kanal "+x.channelId+" · video "+x.messageId,date(x.createdAt)+" · "+x.reason,[
+      ["Videoni yashirish",async()=>{await setDoc(doc(db,"blocked",key),{createdAt:serverTimestamp()});await deleteDoc(d.ref);say("Video yashirildi.")}],
+      ["Rad etish",async()=>{await deleteDoc(d.ref)},true]]);
+  });
+});
+
+$("pf").onsubmit=async e=>{
+  e.preventDefault();
+  const id=$("pid").value.trim(),days=Number($("pdays").value);
+  if(!/^\d{5,20}$/.test(id))return say("ID faqat raqamlardan iborat bo'lishi kerak.");
+  try{
+    const ref=doc(db,"premium",id),old=await getDoc(ref);
+    const from=old.exists()?Math.max(old.data().until.toMillis(),Date.now()):Date.now();
+    await setDoc(ref,{until:Timestamp.fromMillis(from+days*864e5),note:$("pnote").value.trim(),updatedAt:serverTimestamp()});
+    $("pf").reset();say("Premium berildi: ID "+id);
+  }catch(err){fail(err)}
+};
+$("nf").onsubmit=async e=>{
+  e.preventDefault();
+  try{
+    await addDoc(collection(db,"news"),{type:$("ntype").value,title:$("ntitle").value.trim(),body:$("nbody").value.trim(),createdAt:serverTimestamp()});
+    $("nf").reset();say("Yuborildi.");
+  }catch(err){fail(err)}
+};
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
+  ["premium","news","reports"].forEach(i=>$(i).hidden=i!==b.dataset.tab);
+});
+</script>
+</body>
+</html>
