@@ -11,10 +11,10 @@ body{margin:0;background:#141018;color:#f2eef8;font:16px/1.45 system-ui,sans-ser
 main{max-width:640px;margin:0 auto;padding:16px}
 h1{font-size:22px;margin:0}h1 span{color:#a855f7}
 header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:16px}
-nav{display:flex;gap:6px;margin-bottom:16px}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
 button{background:#a855f7;color:#fff;border:0;border-radius:10px;padding:10px 14px;font:inherit;cursor:pointer}
 button.ghost{background:#251d30}
-nav button{flex:1;background:#251d30;padding:10px 4px}
+nav button{flex:1 1 30%;background:#251d30;padding:10px 4px}
 nav button.on{background:#a855f7}
 input,textarea,select{width:100%;background:#1d1725;color:inherit;border:1px solid #382c47;border-radius:10px;padding:11px;font:inherit;margin-bottom:8px}
 .card{background:#1d1725;border-radius:14px;padding:14px;margin-top:10px;overflow-wrap:anywhere}
@@ -33,6 +33,8 @@ input,textarea,select{width:100%;background:#1d1725;color:inherit;border:1px sol
 <button data-tab="premium" class="on">Premium</button>
 <button data-tab="news">Yangiliklar</button>
 <button data-tab="reports">Shikoyatlar</button>
+<button data-tab="popular">Ommabop kanallar</button>
+<button data-tab="holiday">Ramazon / Hayit</button>
 </nav>
 <section id="premium">
 <form id="pf">
@@ -53,6 +55,24 @@ input,textarea,select{width:100%;background:#1d1725;color:inherit;border:1px sol
 <div id="nlist"></div>
 </section>
 <section id="reports" hidden><div id="rlist"></div></section>
+<section id="popular" hidden>
+<p>Bu yerga qo'shilgan ochiq kanallarning videolari hamma foydalanuvchiga, ayniqsa yangi kirganlarga ko'rinadi. 20–30 ta kanal qo'shing.</p>
+<form id="cf">
+<input id="cname" placeholder="@kanal_nomi yoki t.me/kanal_nomi" required>
+<button>Kanal qo'shish</button>
+</form>
+<div id="clist"></div>
+</section>
+<section id="holiday" hidden>
+<p>Ramazon va Hayit sanasi har yili o'zgaradi, shuning uchun ularni shu yerdan yoqasiz. Boshqa bayramlar o'zi chiqadi.</p>
+<form id="hf">
+<select id="hname"><option value="ramazon">Ramazon</option><option value="hayit">Hayit</option></select>
+<input id="huntil" type="date" required>
+<button>Yoqish (shu sanagacha)</button>
+</form>
+<button id="hoff" class="ghost">O'chirish</button>
+<p id="hstate"></p>
+</section>
 </div>
 </main>
 <script type="module">
@@ -96,10 +116,16 @@ $("out").onclick=()=>signOut(auth);
 
 onAuthStateChanged(auth,user=>{
   stops.forEach(f=>f());stops=[];
-  ["plist","nlist","rlist"].forEach(i=>$(i).replaceChildren());
+  ["plist","nlist","rlist","clist"].forEach(i=>$(i).replaceChildren());
   $("in").hidden=!!user;$("out").hidden=$("app").hidden=!user;
   say(user?user.email:"Kirish uchun tugmani bosing.");
   if(!user)return;
+  watch("popular","createdAt","clist","Hali kanal qo'shilmagan.",d=>card("@"+d.data().username,date(d.data().createdAt)+" da qo'shilgan",
+    [["O'chirish",async()=>{if(confirm("Ro'yxatdan olib tashlansinmi?"))await deleteDoc(d.ref)},true]]));
+  stops.push(onSnapshot(doc(db,"config","app"),s=>{
+    const x=s.data();
+    $("hstate").textContent=x&&x.holiday?"Hozir yoqilgan: "+x.holiday+", "+x.until+" gacha":"Hozir o'chiq.";
+  },()=>{}));
   watch("premium","updatedAt","plist","Hali Premium berilmagan.",d=>{
     const x=d.data(),active=x.until.toMillis()>Date.now();
     return card("ID "+d.id,(active?"Faol, ":"Tugagan, ")+date(x.until)+" gacha"+(x.note?" · "+x.note:""),
@@ -136,9 +162,26 @@ $("nf").onsubmit=async e=>{
     $("nf").reset();say("Yuborildi.");
   }catch(err){fail(err)}
 };
+$("cf").onsubmit=async e=>{
+  e.preventDefault();
+  const name=$("cname").value.trim().replace(/^https?:\/\//,"").replace(/^t\.me\//,"").replace(/^@/,"").replace(/\/.*$/,"");
+  if(!/^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(name))return say("Kanal nomi noto'g'ri. Faqat ochiq kanalning @nomi.");
+  try{
+    await setDoc(doc(db,"popular",name.toLowerCase()),{username:name,createdAt:serverTimestamp()});
+    $("cf").reset();say("Qo'shildi: @"+name);
+  }catch(err){fail(err)}
+};
+$("hf").onsubmit=async e=>{
+  e.preventDefault();
+  try{
+    await setDoc(doc(db,"config","app"),{holiday:$("hname").value,until:$("huntil").value});
+    say("Yoqildi.");
+  }catch(err){fail(err)}
+};
+$("hoff").onclick=()=>setDoc(doc(db,"config","app"),{holiday:"",until:""}).then(()=>say("O'chirildi.")).catch(fail);
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
-  ["premium","news","reports"].forEach(i=>$(i).hidden=i!==b.dataset.tab);
+  ["premium","news","reports","popular","holiday"].forEach(i=>$(i).hidden=i!==b.dataset.tab);
 });
 </script>
 </body>
