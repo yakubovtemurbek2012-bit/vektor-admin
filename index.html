@@ -95,7 +95,19 @@ input,textarea,select{width:100%;background:#1d1725;color:inherit;border:1px sol
 </form>
 <div id="tlist"></div>
 </section>
-<section id="orders" hidden><div id="olist"></div></section>
+<section id="orders" hidden>
+<p>Server ulanmagan bo'lsa, so'rovlar shu yerga tushadi. Tasdiqlasangiz, tanga yuboruvchidan yechilib, oluvchiga o'tadi.</p>
+<div id="olist"></div>
+<div class="card">
+<b>Server (avtomatik tasdiqlash)</b>
+<small>Qo'llanmadagi hamma qadam bajarilib, /setup sahifasi "true" ko'rsatgandan keyin to'ldiring. O'chirish uchun ikkalasini bo'sh saqlang.</small>
+<form id="sf">
+<input id="surl" placeholder="https://vektor.ism.workers.dev">
+<input id="sbot" placeholder="bot nomi, masalan vektor_server_bot">
+<button>Serverni saqlash</button>
+</form>
+</div>
+</section>
 </div>
 </main>
 <script type="module">
@@ -119,7 +131,7 @@ const date=t=>t?t.toDate().toLocaleDateString("ru-RU"):"…";
 let stops=[],editing=null;
 const EFFECTS=["Qor","Gulbarglar","Yulduzlar","Salyut","Konfetti","Sharlar","Ko'tariluvchi uchqunlar","Kod yomg'iri"];
 const NAMES=["Chaqmoq", "Yulduz", "Yurak", "Olma", "Lola", "Vektor", "Toj", "Olmos", "Anor", "Gumbaz", "Olov", "Do'ppi", "Paxta", "Lochin", "Choynak", "Qovun", "Olov qalb", "Galaktika", "Uzum", "Anjir", "Tarvuz", "Non", "Piyola", "Qozon osh", "Somsa", "Dutor", "Doira", "Kitob", "Qalam", "Raketa", "Kometa", "Hilol", "Quyosh", "Tog'", "To'lqin", "Chinor", "Kapalak", "Baliq", "Mushuk", "Boyo'g'li", "Tuya", "Laylak", "Sayyora", "Kod", "Joystik", "Naushnik", "Kubok", "Sovg'a", "Archa", "Qor", "Atom", "Qalqon", "Globus", "Qo'ng'iroq", "Tort", "Kalit", "Kompas", "Mikrofon", "Kamera", "Naqsh", "TEACHER", "DEVELOPER", "USTOZ", "CEO", "BLOGGER", "DOCTOR", "DESIGNER", "STUDENT", "FOUNDER", "BOSS", "VIP", "PRO", "LEADER", "ARTIST", "WRITER", "MUSICIAN", "GAMER", "CODER", "HACKER", "ENGINEER", "PILOT", "CHEF", "COACH", "SPORTSMAN", "PHOTOGRAPHER", "STARTUP", "MENTOR", "EXPERT", "LEGEND", "KING", "QUEEN", "BUSINESS", "MANAGER", "LAWYER", "SCIENTIST", "CREATOR", "EDITOR", "TALABA", "HOFIZ", "USTA"];
-const GIFTS=[["Lola", 10], ["Anor", 25], ["Do'ppi", 50], ["Kubok", 100], ["Olmos", 250], ["Oltin toj", 500]];
+const GIFTS=[["Lola", 10], ["Anor", 25], ["Do'ppi", 50], ["Kubok", 100], ["Olmos", 250], ["Oltin toj", 500], ["Yurak", 5], ["Yulduz", 15], ["Olma", 15], ["Choynak", 20], ["Non", 20], ["Uzum", 25], ["Qovun", 30], ["Tarvuz", 30], ["Kitob", 35], ["Kapalak", 40], ["Mushuk", 40], ["Tort", 60], ["Sovg'a qutisi", 75], ["Dutor", 80], ["Qozon osh", 90], ["Naushnik", 120], ["Joystik", 150], ["Kamera", 180], ["Raketa", 200], ["Lochin", 300], ["Sayyora", 350], ["Galaktika", 400], ["Gumbaz", 750], ["Vektor", 1000]];
 const DEFAULTS=[["12-31", "Yangi yil muborak!", 0, 48, 49], ["01-14", "Vatan himoyachilari kuni muborak!", 2, 51, -1], ["02-09", "Navoiy tavalludi kuni muborak!", 1, 27, 4], ["03-08", "8-mart muborak!", 1, 4, -1], ["03-21", "Navro'z muborak!", 1, 4, -1], ["04-09", "Amir Temur tavalludi kuni muborak!", 2, 9, -1], ["04-22", "Yer kuni muborak!", 6, 52, -1], ["04-23", "Kitob kuni muborak!", 6, 27, -1], ["05-09", "Xotira va qadrlash kuni", 2, 10, -1], ["06-01", "Bolalar kuni muborak!", 5, 32, -1], ["06-30", "Yoshlar kuni muborak!", 4, 29, -1], ["09-01", "Mustaqillik kuni muborak!", 3, 9, -1], ["09-02", "Bilim kuni muborak!", 6, 53, 27], ["09-13", "Dasturchilar kuni muborak!", 7, 43, -1], ["10-01", "O'qituvchilar kuni muborak!", 1, 4, -1], ["10-21", "O'zbek tili bayrami muborak!", 6, 27, -1], ["12-08", "Konstitutsiya kuni muborak!", 4, 27, -1]];
 const options=(select,list,first)=>{if(first)$(select).add(new Option(...first));list.forEach((n,i)=>$(select).add(new Option(n,i)))};
 options("heffect",EFFECTS);
@@ -154,6 +166,7 @@ onAuthStateChanged(auth,user=>{
   watch("popular","createdAt","clist","Hali kanal qo'shilmagan.",d=>card("@"+d.data().username,date(d.data().createdAt)+" da qo'shilgan",
     [["O'chirish",async()=>{if(confirm("Ro'yxatdan olib tashlansinmi?"))await deleteDoc(d.ref)},true]]));
   stops.push(onSnapshot(doc(db,"config","coin"),s=>{$("price").value=(s.data()||{}).text||""},()=>{}));
+  stops.push(onSnapshot(doc(db,"config","server"),s=>{const x=s.data()||{};$("surl").value=x.url||"";$("sbot").value=x.bot||""},()=>{}));
   watch("holidays","date","hlist","Ro'yxat bo'sh: standart bayramlar ishlayapti.",d=>{
     const x=d.data();
     return card(x.greeting,(x.yearly==="0"?x.date:"har yili "+x.date.slice(8)+"."+x.date.slice(5,7))+" · "+x.days+" kun · "+EFFECTS[x.effect]+" · "+NAMES[x.picture],[
@@ -199,14 +212,17 @@ async function approve(ref){
     if(!o.exists())throw new Error("So'rov topilmadi.");
     const x=o.data(),g=GIFTS[x.gift];
     if(!g||!/^\d{3,20}$/.test(x.from)||!/^\d{3,20}$/.test(x.to))throw new Error("So'rov noto'g'ri, rad eting.");
-    const wallet=doc(db,"wallets",x.from),gifts=doc(db,"gifts",x.to);
-    const p=await t.get(doc(db,"pins",x.from)),w=await t.get(wallet),r=await t.get(gifts);
+    if(x.from===x.to)throw new Error("O'ziga sovg'a yuborib bo'lmaydi.");
+    const wallet=doc(db,"wallets",x.from),gifts=doc(db,"gifts",x.to),other=doc(db,"wallets",x.to),otherPin=doc(db,"pins",x.to);
+    const p=await t.get(doc(db,"pins",x.from)),w=await t.get(wallet),r=await t.get(gifts),o2=await t.get(other),p2=await t.get(otherPin);
     if(!p.exists()||p.data().pin!==x.pin)throw new Error("Maxfiy kod noto'g'ri. Bu so'rov soxta bo'lishi mumkin.");
     const coins=w.exists()?Number(w.data().coins):0;
     if(coins<g[1])throw new Error("Tanga yetarli emas ("+coins+").");
     const line=x.gift+"\t"+String(x.fromName).replace(/\s+/g," ");
     t.set(wallet,{coins:String(coins-g[1]),updatedAt:serverTimestamp()});
     t.set(gifts,{list:(r.exists()?r.data().list+"\n":"")+line});
+    t.set(other,{coins:String((o2.exists()?Number(o2.data().coins):0)+g[1]),updatedAt:serverTimestamp()});
+    if(!p2.exists())t.set(otherPin,{pin:newPin()});
     t.delete(ref);
   });
   say("Sovg'a berildi.");
@@ -279,6 +295,18 @@ $("tf").onsubmit=async e=>{
     });
     $("tf").reset();await showWallet(id);say("Saqlandi.");
   }catch(err){fail(err)}
+};
+$("sf").onsubmit=async e=>{
+  e.preventDefault();
+  const url=$("surl").value.trim().replace(/\/+$/,""),bot=$("sbot").value.trim().replace(/^@/,"");
+  if(url||bot){
+    if(!/^https:\/\/[^\s\/]+$/.test(url)||!/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(bot))return say("Manzil https:// bilan boshlansin, bot nomi to'g'ri bo'lsin.");
+    try{
+      const r=await (await fetch(url)).json().catch(()=>null);
+      if(r&&!r.vektor)return say("Bu manzil Vektor serveriga o'xshamaydi.");
+    }catch(err){/* CORS: brauzer javobni ko'rsatmasligi mumkin */}
+  }
+  try{await setDoc(doc(db,"config","server"),{url,bot});say("Server saqlandi.")}catch(err){fail(err)}
 };
 $("prf").onsubmit=async e=>{
   e.preventDefault();
