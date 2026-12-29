@@ -34,7 +34,9 @@ input,textarea,select{width:100%;background:#1d1725;color:inherit;border:1px sol
 <button data-tab="news">Yangiliklar</button>
 <button data-tab="reports">Shikoyatlar</button>
 <button data-tab="popular">Ommabop kanallar</button>
-<button data-tab="holiday">Ramazon / Hayit</button>
+<button data-tab="holiday">Bayramlar</button>
+<button data-tab="coins">Tanga</button>
+<button data-tab="orders">Sovg'a so'rovlari</button>
 </nav>
 <section id="premium">
 <form id="pf">
@@ -64,21 +66,42 @@ input,textarea,select{width:100%;background:#1d1725;color:inherit;border:1px sol
 <div id="clist"></div>
 </section>
 <section id="holiday" hidden>
-<p>Ramazon va Hayit sanasi har yili o'zgaradi, shuning uchun ularni shu yerdan yoqasiz. Boshqa bayramlar o'zi chiqadi.</p>
-<form id="hf">
-<select id="hname"><option value="ramazon">Ramazon</option><option value="hayit">Hayit</option></select>
-<input id="huntil" type="date" required>
-<button>Yoqish (shu sanagacha)</button>
+<p>Bayramlarni o'zingiz belgilaysiz. Ro'yxat bo'sh bo'lsa, ilova 17 ta standart bayramni ko'rsatadi. Tug'ilgan kun har doim o'zi chiqadi.</p>
+<button id="hdef" class="ghost">17 ta standart bayramni ro'yxatga qo'shish</button>
+<form id="hf" style="margin-top:10px">
+<input id="hdate" type="date" required>
+<select id="hyear"><option value="1">Har yili takrorlanadi</option><option value="0">Faqat shu yili (masalan Ramazon, Hayit)</option></select>
+<input id="hdays" type="number" min="1" max="31" value="1" placeholder="Necha kun davom etadi">
+<input id="hgreet" placeholder="Tabrik matni" maxlength="60" required>
+<select id="heffect"></select>
+<select id="hpic"></select>
+<select id="hsec"></select>
+<button id="hsave">Qo'shish</button>
+<button id="hcancel" type="button" class="ghost" hidden>Bekor qilish</button>
 </form>
-<button id="hoff" class="ghost">O'chirish</button>
-<p id="hstate"></p>
+<div id="hlist"></div>
 </section>
+<section id="coins" hidden>
+<p>Foydalanuvchi pul to'lagach, uning ID raqamiga tanga qo'shing. Chiqqan maxfiy kodni faqat o'ziga yuboring.</p>
+<form id="tf">
+<input id="tid" inputmode="numeric" placeholder="Telegram akkaunt ID" required>
+<input id="tsum" type="number" placeholder="Nechta tanga (kamaytirish uchun minus)" required>
+<button>Qo'shish</button>
+</form>
+<p id="tout" class="card" hidden></p>
+<form id="prf">
+<input id="price" maxlength="100" placeholder="Narx matni, masalan: 1 tanga = 100 so'm">
+<button>Narxni saqlash</button>
+</form>
+<div id="tlist"></div>
+</section>
+<section id="orders" hidden><div id="olist"></div></section>
 </div>
 </main>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js";
-import {getFirestore,collection,doc,getDoc,setDoc,addDoc,deleteDoc,query,orderBy,limit,onSnapshot,serverTimestamp,Timestamp} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js";
+import {getFirestore,collection,doc,getDoc,setDoc,addDoc,deleteDoc,query,orderBy,limit,onSnapshot,serverTimestamp,Timestamp,runTransaction} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js";
 
 const app=initializeApp({
   apiKey:"AIzaSyC9G2kKO1K7f6c89MjoKqfy32eSozRprBo",
@@ -93,7 +116,15 @@ const $=id=>document.getElementById(id);
 const say=t=>$("msg").textContent=t;
 const fail=e=>say("Xato: "+(e.code||e.message));
 const date=t=>t?t.toDate().toLocaleDateString("ru-RU"):"…";
-let stops=[];
+let stops=[],editing=null;
+const EFFECTS=["Qor","Gulbarglar","Yulduzlar","Salyut","Konfetti","Sharlar","Ko'tariluvchi uchqunlar","Kod yomg'iri"];
+const NAMES=["Chaqmoq", "Yulduz", "Yurak", "Olma", "Lola", "Vektor", "Toj", "Olmos", "Anor", "Gumbaz", "Olov", "Do'ppi", "Paxta", "Lochin", "Choynak", "Qovun", "Olov qalb", "Galaktika", "Uzum", "Anjir", "Tarvuz", "Non", "Piyola", "Qozon osh", "Somsa", "Dutor", "Doira", "Kitob", "Qalam", "Raketa", "Kometa", "Hilol", "Quyosh", "Tog'", "To'lqin", "Chinor", "Kapalak", "Baliq", "Mushuk", "Boyo'g'li", "Tuya", "Laylak", "Sayyora", "Kod", "Joystik", "Naushnik", "Kubok", "Sovg'a", "Archa", "Qor", "Atom", "Qalqon", "Globus", "Qo'ng'iroq", "Tort", "Kalit", "Kompas", "Mikrofon", "Kamera", "Naqsh", "TEACHER", "DEVELOPER", "USTOZ", "CEO", "BLOGGER", "DOCTOR", "DESIGNER", "STUDENT", "FOUNDER", "BOSS", "VIP", "PRO", "LEADER", "ARTIST", "WRITER", "MUSICIAN", "GAMER", "CODER", "HACKER", "ENGINEER", "PILOT", "CHEF", "COACH", "SPORTSMAN", "PHOTOGRAPHER", "STARTUP", "MENTOR", "EXPERT", "LEGEND", "KING", "QUEEN", "BUSINESS", "MANAGER", "LAWYER", "SCIENTIST", "CREATOR", "EDITOR", "TALABA", "HOFIZ", "USTA"];
+const GIFTS=[["Lola", 10], ["Anor", 25], ["Do'ppi", 50], ["Kubok", 100], ["Olmos", 250], ["Oltin toj", 500]];
+const DEFAULTS=[["12-31", "Yangi yil muborak!", 0, 48, 49], ["01-14", "Vatan himoyachilari kuni muborak!", 2, 51, -1], ["02-09", "Navoiy tavalludi kuni muborak!", 1, 27, 4], ["03-08", "8-mart muborak!", 1, 4, -1], ["03-21", "Navro'z muborak!", 1, 4, -1], ["04-09", "Amir Temur tavalludi kuni muborak!", 2, 9, -1], ["04-22", "Yer kuni muborak!", 6, 52, -1], ["04-23", "Kitob kuni muborak!", 6, 27, -1], ["05-09", "Xotira va qadrlash kuni", 2, 10, -1], ["06-01", "Bolalar kuni muborak!", 5, 32, -1], ["06-30", "Yoshlar kuni muborak!", 4, 29, -1], ["09-01", "Mustaqillik kuni muborak!", 3, 9, -1], ["09-02", "Bilim kuni muborak!", 6, 53, 27], ["09-13", "Dasturchilar kuni muborak!", 7, 43, -1], ["10-01", "O'qituvchilar kuni muborak!", 1, 4, -1], ["10-21", "O'zbek tili bayrami muborak!", 6, 27, -1], ["12-08", "Konstitutsiya kuni muborak!", 4, 27, -1]];
+const options=(select,list,first)=>{if(first)$(select).add(new Option(...first));list.forEach((n,i)=>$(select).add(new Option(n,i)))};
+options("heffect",EFFECTS);
+options("hpic",NAMES.slice(0,60));
+options("hsec",NAMES.slice(0,60),["Ikkinchi belgi yo'q","-1"]);
 
 function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
 function card(title,sub,buttons){
@@ -116,16 +147,27 @@ $("out").onclick=()=>signOut(auth);
 
 onAuthStateChanged(auth,user=>{
   stops.forEach(f=>f());stops=[];
-  ["plist","nlist","rlist","clist"].forEach(i=>$(i).replaceChildren());
+  ["plist","nlist","rlist","clist","hlist","tlist","olist"].forEach(i=>$(i).replaceChildren());
   $("in").hidden=!!user;$("out").hidden=$("app").hidden=!user;
   say(user?user.email:"Kirish uchun tugmani bosing.");
   if(!user)return;
   watch("popular","createdAt","clist","Hali kanal qo'shilmagan.",d=>card("@"+d.data().username,date(d.data().createdAt)+" da qo'shilgan",
     [["O'chirish",async()=>{if(confirm("Ro'yxatdan olib tashlansinmi?"))await deleteDoc(d.ref)},true]]));
-  stops.push(onSnapshot(doc(db,"config","app"),s=>{
-    const x=s.data();
-    $("hstate").textContent=x&&x.holiday?"Hozir yoqilgan: "+x.holiday+", "+x.until+" gacha":"Hozir o'chiq.";
-  },()=>{}));
+  stops.push(onSnapshot(doc(db,"config","coin"),s=>{$("price").value=(s.data()||{}).text||""},()=>{}));
+  watch("holidays","date","hlist","Ro'yxat bo'sh: standart bayramlar ishlayapti.",d=>{
+    const x=d.data();
+    return card(x.greeting,(x.yearly==="0"?x.date:"har yili "+x.date.slice(8)+"."+x.date.slice(5,7))+" · "+x.days+" kun · "+EFFECTS[x.effect]+" · "+NAMES[x.picture],[
+      ["Tahrirlash",async()=>editHoliday(d.id,x)],
+      ["O'chirish",async()=>{if(confirm("O'chirilsinmi?"))await deleteDoc(d.ref)},true]]);
+  });
+  watch("wallets","updatedAt","tlist","Hali hech kimda tanga yo'q.",d=>card("ID "+d.id,d.data().coins+" tanga",
+    [["Maxfiy kodni ko'rish",async()=>showWallet(d.id)],["Yangi kod",async()=>{if(confirm("Eski kod ishlamay qoladi. Davom etilsinmi?")){await setDoc(doc(db,"pins",d.id),{pin:newPin()});await showWallet(d.id)}},true]]));
+  watch("giftOrders","createdAt","olist","So'rov yo'q.",d=>{
+    const x=d.data(),g=GIFTS[x.gift];
+    return card((g?g[0]+" · "+g[1]+" tanga":"Noma'lum sovg'a"),date(x.createdAt)+" · "+x.fromName+" (ID "+x.from+") → ID "+x.to,[
+      ["Tasdiqlash",()=>approve(d.ref)],
+      ["Rad etish",async()=>{await deleteDoc(d.ref)},true]]);
+  });
   watch("premium","updatedAt","plist","Hali Premium berilmagan.",d=>{
     const x=d.data(),active=x.until.toMillis()>Date.now();
     return card("ID "+d.id,(active?"Faol, ":"Tugagan, ")+date(x.until)+" gacha"+(x.note?" · "+x.note:""),
@@ -143,6 +185,39 @@ onAuthStateChanged(auth,user=>{
       ["Rad etish",async()=>{await deleteDoc(d.ref)},true]]);
   });
 });
+
+const newPin=()=>String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);
+async function showWallet(id){
+  const w=await getDoc(doc(db,"wallets",id)),p=await getDoc(doc(db,"pins",id));
+  $("tout").hidden=false;
+  $("tout").textContent="ID "+id+": "+(w.exists()?w.data().coins:0)+" tanga. Maxfiy kod: "+(p.exists()?p.data().pin:"yo'q");
+  $("tout").scrollIntoView({block:"nearest"});
+}
+async function approve(ref){
+  await runTransaction(db,async t=>{
+    const o=await t.get(ref);
+    if(!o.exists())throw new Error("So'rov topilmadi.");
+    const x=o.data(),g=GIFTS[x.gift];
+    if(!g||!/^\d{3,20}$/.test(x.from)||!/^\d{3,20}$/.test(x.to))throw new Error("So'rov noto'g'ri, rad eting.");
+    const wallet=doc(db,"wallets",x.from),gifts=doc(db,"gifts",x.to);
+    const p=await t.get(doc(db,"pins",x.from)),w=await t.get(wallet),r=await t.get(gifts);
+    if(!p.exists()||p.data().pin!==x.pin)throw new Error("Maxfiy kod noto'g'ri. Bu so'rov soxta bo'lishi mumkin.");
+    const coins=w.exists()?Number(w.data().coins):0;
+    if(coins<g[1])throw new Error("Tanga yetarli emas ("+coins+").");
+    const line=x.gift+"\t"+String(x.fromName).replace(/\s+/g," ");
+    t.set(wallet,{coins:String(coins-g[1]),updatedAt:serverTimestamp()});
+    t.set(gifts,{list:(r.exists()?r.data().list+"\n":"")+line});
+    t.delete(ref);
+  });
+  say("Sovg'a berildi.");
+}
+function editHoliday(id,x){
+  editing=id;
+  for(const [field,key] of [["hdate","date"],["hyear","yearly"],["hdays","days"],["hgreet","greeting"],["heffect","effect"],["hpic","picture"],["hsec","second"]])$(field).value=x[key];
+  $("hsave").textContent="Saqlash";$("hcancel").hidden=false;
+  $("hf").scrollIntoView();
+}
+function resetHoliday(){editing=null;$("hf").reset();$("hsave").textContent="Qo'shish";$("hcancel").hidden=true}
 
 $("pf").onsubmit=async e=>{
   e.preventDefault();
@@ -173,15 +248,45 @@ $("cf").onsubmit=async e=>{
 };
 $("hf").onsubmit=async e=>{
   e.preventDefault();
+  const x={date:$("hdate").value,yearly:$("hyear").value,days:String($("hdays").value||1),greeting:$("hgreet").value.trim(),
+    effect:$("heffect").value,picture:$("hpic").value,second:$("hsec").value};
   try{
-    await setDoc(doc(db,"config","app"),{holiday:$("hname").value,until:$("huntil").value});
-    say("Yoqildi.");
+    if(editing)await setDoc(doc(db,"holidays",editing),x);else await addDoc(collection(db,"holidays"),x);
+    resetHoliday();say("Saqlandi.");
   }catch(err){fail(err)}
 };
-$("hoff").onclick=()=>setDoc(doc(db,"config","app"),{holiday:"",until:""}).then(()=>say("O'chirildi.")).catch(fail);
+$("hcancel").onclick=resetHoliday;
+$("hdef").onclick=async()=>{
+  try{
+    const year=new Date().getFullYear();
+    for(const [day,greeting,effect,picture,second] of DEFAULTS)
+      await setDoc(doc(db,"holidays","std-"+day),{date:year+"-"+day,yearly:"1",days:"1",greeting,effect:String(effect),picture:String(picture),second:String(second)});
+    say("Standart bayramlar qo'shildi. Endi tahrirlashingiz mumkin.");
+  }catch(err){fail(err)}
+};
+$("tf").onsubmit=async e=>{
+  e.preventDefault();
+  const id=$("tid").value.trim(),sum=Number($("tsum").value);
+  if(!/^\d{5,20}$/.test(id))return say("ID faqat raqamlardan iborat bo'lishi kerak.");
+  if(!Number.isInteger(sum)||!sum)return say("Tanga soni butun son bo'lishi kerak.");
+  try{
+    await runTransaction(db,async t=>{
+      const wallet=doc(db,"wallets",id),pin=doc(db,"pins",id);
+      const w=await t.get(wallet),p=await t.get(pin);
+      const coins=Math.max(0,(w.exists()?Number(w.data().coins):0)+sum);
+      t.set(wallet,{coins:String(coins),updatedAt:serverTimestamp()});
+      if(!p.exists())t.set(pin,{pin:newPin()});
+    });
+    $("tf").reset();await showWallet(id);say("Saqlandi.");
+  }catch(err){fail(err)}
+};
+$("prf").onsubmit=async e=>{
+  e.preventDefault();
+  try{await setDoc(doc(db,"config","coin"),{text:$("price").value.trim()});say("Narx saqlandi.")}catch(err){fail(err)}
+};
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
-  ["premium","news","reports","popular","holiday"].forEach(i=>$(i).hidden=i!==b.dataset.tab);
+  ["premium","news","reports","popular","holiday","coins","orders"].forEach(i=>$(i).hidden=i!==b.dataset.tab);
 });
 </script>
 </body>
